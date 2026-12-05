@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Trend Tracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo">📈 Game Trend <span>Tracker</span></div>
+    <div class="updated" id="updated">loading…</div>
+  </div>
+  <nav id="nav">
+    <a href="#overview" data-page="overview">Overview</a>
+    <a href="#niches" data-page="niches">Niches</a>
+    <a href="#rising" data-page="rising">Rising</a>
+    <a href="#charts" data-page="charts">Roblox Charts</a>
+    <a href="#ideas" data-page="ideas">Idea Checker</a>
+    <a href="#steam" data-page="steam">Steam</a>
+    <a href="#watch" data-page="watch">★ Watchlist</a>
+  </nav>
+</header>
+<main id="app"><div class="loading">Loading data…</div></main>
+<div class="modal" id="modal"><div class="mbox"><button class="mclose" id="mclose" aria-label="Close">×</button><div id="mbody"></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

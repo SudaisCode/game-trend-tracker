@@ -1,0 +1,63 @@
+name: Collect & publish
+
+on:
+  schedule:
+    - cron: "17 * * * *"      # every hour at :17
+  workflow_dispatch:           # "Run workflow" button
+  push:
+    branches: [main]
+    paths: ["site/**", "collector/**", ".github/workflows/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load stored history (data branch)
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git clone --depth 1 --branch data --single-branch \
+              "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" datastore
+            rm -rf datastore/.git
+          else
+            echo "First run - starting fresh"; mkdir -p datastore
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect Roblox + Steam, build dashboard
+        run: cd collector && TRACKER_DATA=../datastore TRACKER_SITE=../_site python run.py
+
+      - name: Save history (data branch, single commit)
+        run: |
+          cd datastore
+          git init -q -b data
+          git config user.name "trend-bot"
+          git config user.email "trend-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "data $(date -u +%FT%H:%MZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Publish dashboard
+        id: deploy
+        uses: actions/deploy-pages@v4

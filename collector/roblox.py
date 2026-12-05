@@ -196,7 +196,8 @@ def collect():
                 _push_hist(m.setdefault("icons", []), url, stamp)
 
     # 6b) wide thumbnails (used as niche tiles) once a day per game; also tracks thumbnail changes
-    need_thumbs = [u for u in ccu if ccu[u] >= 50 and (not meta[u].get("thumb") or int(u) % 24 == t.hour)][:1500]
+    need_thumbs = sorted((u for u in ccu if ccu[u] >= 50 and (not meta[u].get("thumb") or int(u) % 24 == t.hour)),
+                         key=lambda u: -ccu[u])[:1500]
 
     def fetch_thumbs(batch):
         d = get_json(THUMBS.format(",".join(batch)), tries=3)

@@ -18,6 +18,7 @@ SORTS = "https://apis.roblox.com/explore-api/v1/get-sorts?sessionId=trendtracker
 UNIVERSE = "https://apis.roblox.com/universes/v1/places/{}/universe"
 GAMES = "https://games.roblox.com/v1/games?universeIds={}"
 VOTES = "https://games.roblox.com/v1/games/votes?universeIds={}"
+THUMBS = "https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds={}&countPerUniverse=1&defaults=true&size=768x432&format=Webp&isCircular=false"
 ICONS = "https://thumbnails.roblox.com/v1/games/icons?universeIds={}&size=150x150&format=Webp&isCircular=false"
 
 RESOLVE_MIN_CCU = 5        # only map places that have at least this many players
@@ -193,6 +194,22 @@ def collect():
             if m and url:
                 m["icon"] = url
                 _push_hist(m.setdefault("icons", []), url, stamp)
+
+    # 6b) wide thumbnails (used as niche tiles) once a day per game; also tracks thumbnail changes
+    need_thumbs = [u for u in ccu if ccu[u] >= 50 and (not meta[u].get("thumb") or int(u) % 24 == t.hour)][:1500]
+
+    def fetch_thumbs(batch):
+        d = get_json(THUMBS.format(",".join(batch)), tries=3)
+        return (d or {}).get("data", [])
+
+    for rows in _pool_map(fetch_thumbs, list(chunks(need_thumbs, 50)), 3):
+        for th in rows:
+            m = meta.get(str(th.get("universeId")))
+            imgs = th.get("thumbnails") or []
+            url = imgs[0].get("imageUrl") if imgs else None
+            if m and url:
+                m["thumb"] = url
+                _push_hist(m.setdefault("thumbs", []), url, stamp)
 
     # 7) save snapshot + history
     hk, dk = hour_key(t), day_key(t)

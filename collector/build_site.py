@@ -100,7 +100,7 @@ def build_roblox(out):
             vpd = round(v / max(age, 1))
         up = parse_iso(m.get("up"))
         table.append({
-            "u": uid, "n": m.get("n", ""), "p": m.get("p"), "i": m.get("icon"), "cr": m.get("cr") or "",
+            "u": uid, "n": m.get("n", ""), "p": m.get("p"), "i": m.get("icon"), "th": m.get("thumb"), "cr": m.get("cr") or "",
             "crv": m.get("crv", False), "g1": m.get("g1") or "Unclassified", "g2": m.get("g2") or "Other",
             "t": micro_tags(m.get("n", "")), "c": c, "c1": c1, "a": a_today, "a7": a7, "age": age,
             "v": v, "vpd": vpd, "lr": round(uv / votes, 3) if votes else None, "votes": votes,
@@ -210,7 +210,7 @@ def build_roblox(out):
         save_json(f"{detail_dir}/{u}.json", {
             "h": [[hk, c] for hk, c in zip(week_hours, series[u])],
             "d": [[dk, *daily[dk][u]] for dk in day_keys if u in daily[dk]],
-            "names": m.get("names", []), "icons": m.get("icons", []), "ups": m.get("ups", [])[-40:],
+            "names": m.get("names", []), "icons": m.get("icons", []), "thumbs": m.get("thumbs", []), "ups": m.get("ups", [])[-40:],
             "charts": chart_hist.get(u, {}), "desc": m.get("desc", ""),
             "created": m.get("ct"), "fs": m.get("fs"),
         })

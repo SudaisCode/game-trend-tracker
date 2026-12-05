@@ -78,12 +78,15 @@ td.name { white-space: normal; min-width: 220px; max-width: 360px; }
 
 /* niche tiles (heatmap) */
 .tiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.tile { border-radius: 10px; padding: 9px 10px; min-width: 120px; min-height: 66px; cursor: pointer; position: relative;
-  border: 1px solid rgba(255,255,255,.06); overflow: hidden; transition: transform .08s; }
+.tile { border-radius: 10px; padding: 30px 10px 9px; min-width: 130px; min-height: 92px; cursor: pointer; position: relative;
+  border: 1px solid rgba(255,255,255,.08); overflow: hidden; transition: transform .08s; background-color: var(--panel2);
+  background-size: cover; background-position: center; display: flex; flex-direction: column; justify-content: flex-end; }
 .tile:hover { transform: translateY(-1px); outline: 1px solid rgba(255,255,255,.25); }
-.tile .tn { font-weight: 700; font-size: 13px; line-height: 1.2; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
-.tile .tv { font-size: 12px; opacity: .92; margin-top: 3px; }
-.tile .tm { position: absolute; right: 8px; bottom: 6px; font-size: 12px; font-weight: 700; }
+.tile .tn { font-weight: 800; font-size: 13.5px; line-height: 1.2; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.tile .tv { font-size: 12px; margin-top: 2px; color: #e4e7ef; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.tile .tm { position: absolute; right: 7px; top: 7px; font-size: 11.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.tile .tbar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; }
 .legend { color: var(--muted); font-size: 12px; display: flex; gap: 10px; align-items: center; margin: -4px 0 12px; flex-wrap: wrap; }
 .legend .sw { display: inline-block; width: 70px; height: 8px; border-radius: 4px; vertical-align: middle; }
 

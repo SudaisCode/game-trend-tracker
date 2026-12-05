@@ -166,14 +166,18 @@ function metricLabel(metric, n) {
   return v == null ? '' : pct(v).replace(/<[^>]+>/g, '');
 }
 const METRICS = { score: 'Opportunity score', g7: 'Growth 7 days', g1: 'Growth 24h', new: 'Share in new games' };
-function tiles(list, metric, clickAttr) {
+const robloxThumb = n => { for (const u of n.leaders || []) { const g = GBYID[u]; if (g && (g.th || g.i)) return g.th || g.i; } return null; };
+function tiles(list, metric, clickAttr, imgFor = robloxThumb) {
   const total = list.reduce((s, n) => s + n.ccu, 0) || 1;
   return `<div class="tiles">${list.slice(0, 70).map(n => {
-    const sh = n.ccu / total, w = Math.max(118, Math.sqrt(sh) * 820), h = sh > 0.08 ? 96 : 66;
-    return `<div class="tile" ${clickAttr(n)} style="flex:1 1 ${w}px;min-height:${h}px;background:${colorFor(metric, n[metric])}" title="${esc(n.name)}: ${fmt(n.ccu)} players in ${n.games} games">
-      <div class="tn">${esc(n.label || n.name)}</div><div class="tv">${fmt(n.ccu)} players · ${n.games} games</div><div class="tm">${metricLabel(metric, n)}</div></div>`;
+    const sh = n.ccu / total, w = Math.max(130, Math.sqrt(sh) * 820), h = sh > 0.08 ? 130 : sh > 0.03 ? 108 : 92;
+    const img = imgFor(n), col = colorFor(metric, n[metric]), lab = metricLabel(metric, n);
+    const bg = img ? `background-image:linear-gradient(to top, rgba(8,10,15,.92) 0%, rgba(8,10,15,.55) 45%, rgba(8,10,15,.05) 100%), url('${esc(img)}')` : `background:${col}`;
+    return `<div class="tile" ${clickAttr(n)} style="flex:1 1 ${w}px;min-height:${h}px;${bg}" title="${esc(n.name)}: ${fmt(n.ccu)} players in ${n.games} games">
+      ${lab ? `<div class="tm" style="background:${col}">${lab}</div>` : ''}
+      <div class="tn">${esc(n.label || n.name)}</div><div class="tv">${fmt(n.ccu)} players · ${n.games} games</div><div class="tbar" style="background:${col}"></div></div>`;
   }).join('')}</div>
-  <div class="legend">Tile size = players. Color = ${METRICS[metric]} <span class="sw" style="background:linear-gradient(90deg,${metric.startsWith('g') ? 'rgb(170,50,50),rgb(42,49,66),rgb(24,150,88)' : metric === 'score' ? 'rgb(42,49,66),rgb(112,78,235)' : 'rgb(42,49,66),rgb(20,140,170)'})"></span> Grey = not enough history yet.</div>`;
+  <div class="legend">Picture = the niche's biggest game right now. Tile size = players. Badge & bottom bar = ${METRICS[metric]} <span class="sw" style="background:linear-gradient(90deg,${metric.startsWith('g') ? 'rgb(170,50,50),rgb(42,49,66),rgb(24,150,88)' : metric === 'score' ? 'rgb(42,49,66),rgb(112,78,235)' : 'rgb(42,49,66),rgb(20,140,170)'})"></span> Grey = not enough history yet.</div>`;
 }
 function scoreBadge(n) {
   if (n.score == null) return '<span class="muted">—</span>';
@@ -419,7 +423,7 @@ PAGES.steam = async (p) => {
     } else {
       const seg = `<div class="seg tabs">${Object.entries(METRICS).map(([k, v]) => `<button class="${k === metric ? 'on' : ''}" data-go="${q({ c: k })}">${v}</button>`).join('')}</div>`;
       body = `<p class="sub">Steam user tags as niches. Steam data covers the ~${fmt(Object.keys(S.apps).length)} games on Steam's charts, so it shows what's hot at the top, not the whole store. "New" = released in the last 180 days.</p>
-        <div class="controls"><span class="muted">Color by</span>${seg}</div>${tiles(list, metric, n => `data-go="${q({ n: n.name })}"`)}
+        <div class="controls"><span class="muted">Color by</span>${seg}</div>${tiles(list, metric, n => `data-go="${q({ n: n.name })}"`, n => { const a = (n.leaders || [])[0]; return a ? ((S.apps[a] || {}).img || `https://cdn.cloudflare.steamstatic.com/steam/apps/${a}/header.jpg`) : null; })}
         ${table('steamtags', nicheCols(false).filter(c => c.key !== 'leaders').concat([{ key: 'lead', label: 'Leaders', render: n => (n.leaders || []).slice(0, 3).map(a => S.apps[a] ? esc(S.apps[a].n) : '').join(', '), sort: n => n.ccu }]), list, { sort: metric, rowAttr: n => `class="click" data-go="${q({ n: n.name })}"`, limit: 300 })}`;
     }
   } else {
@@ -497,7 +501,8 @@ async function openGame(uid) {
     <div class="grid2">
       <div class="card"><h3>Title history</h3><div class="hlist">${d.names.slice().reverse().map(n => `<div><span class="muted small">${esc(n[0])}</span><br>${esc(n[1])}</div>`).join('') || '<span class="muted">No changes seen yet.</span>'}</div></div>
       <div class="card"><h3>Chart placements (60 days)</h3><div class="hlist">${chartRows.map(c => `<div><b>${esc(chartNames[c.sid] || c.sid)}</b> – now #${c.last[1]} <span class="muted small">(${esc(c.last[0])}) · best #${c.best} · ${c.days} day${c.days > 1 ? 's' : ''}</span></div>`).join('') || '<span class="muted">Not on any chart yet.</span>'}</div></div>
-      <div class="card"><h3>Icon history</h3><div class="icons">${d.icons.slice().reverse().map(i => `<figure><img src="${esc(i[1])}" loading="lazy" alt=""><figcaption>${esc(i[0].slice(0, 10))}</figcaption></figure>`).join('') || '<span class="muted">No icon changes seen yet.</span>'}</div></div>
+      <div class="card"><h3>Icon & thumbnail history</h3><div class="icons">${d.icons.slice().reverse().map(i => `<figure><img src="${esc(i[1])}" loading="lazy" alt=""><figcaption>${esc(i[0].slice(0, 10))}</figcaption></figure>`).join('') || '<span class="muted">No icon changes seen yet.</span>'}</div>
+        <div class="icons" style="margin-top:10px">${(d.thumbs || []).slice().reverse().map(i => `<figure><img src="${esc(i[1])}" loading="lazy" alt="" style="width:160px;height:90px"><figcaption>${esc(i[0].slice(0, 10))}</figcaption></figure>`).join('')}</div></div>
       <div class="card"><h3>Description</h3><div class="small" style="white-space:pre-wrap;max-height:180px;overflow-y:auto">${esc(d.desc)}</div></div>
     </div>` : '<div class="empty">Detailed history is kept for games with 20+ players.</div>'}`;
   if (d) {

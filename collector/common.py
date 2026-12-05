@@ -61,6 +61,7 @@ def get_text(url, tries=4, timeout=30, backoff=1.5):
                 return None
             if e.code == 429:
                 RATE_LIMITED["count"] += 1
+                time.sleep(4 * (attempt + 1))
             time.sleep(backoff * (2 ** attempt))
         except Exception as e:  # timeouts, resets
             last = e

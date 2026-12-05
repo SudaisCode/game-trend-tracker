@@ -105,24 +105,36 @@ def collect():
             placemap[pid] = uid
     print(f"  place lookups: {len(unknown)} tried, map size {len(placemap)}")
 
-    # 4) which universes to poll this run
+    # 4) live players: Rolimons gives every game in one request; games API (fresher) wins where we call it
+    by_place = {}
+    for p, c in place_ccu.items():
+        u = placemap.get(p)
+        if u:
+            by_place[str(u)] = max(c, by_place.get(str(u), 0))
+    chart_uids = {str(g["u"]) for rows in charts.values() for g in rows}
     cutoff = (t - dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M")
-    uids = {placemap[p] for p in place_ccu if placemap.get(p)}
-    uids |= {g["u"] for rows in charts.values() for g in rows}
-    uids |= {int(u) for u, m in meta.items() if m.get("ls", "") >= cutoff}
-    uids = sorted(uids)
+    known = set(by_place) | chart_uids | {u for u, m in meta.items() if m.get("ls", "") >= cutoff}
+
+    # details (name, genre, visits, updated...) for: new games, chart games, top 600, and a rotating 1/6 of the rest
+    top = {u for u, _ in sorted(by_place.items(), key=lambda kv: -kv[1])[:600]}
+    slot = t.hour % 6
+    detail = [u for u in known if u not in meta][:1500]
+    detail += [u for u in known if u in meta and (u in chart_uids or u in top or int(u) % 6 == slot)]
+    detail = sorted(set(detail), key=int)
 
     def fetch_games(batch):
-        d = get_json(GAMES.format(",".join(map(str, batch))), tries=4)
+        d = get_json(GAMES.format(",".join(batch)), tries=4, backoff=2)
         return (d or {}).get("data", [])
 
-    ccu = {}
-    for rows in _pool_map(fetch_games, list(chunks(uids, 50)), 4):
+    ccu = {u: c for u, c in by_place.items() if u in meta or u in set(detail)}
+    fresh = 0
+    for rows in _pool_map(fetch_games, list(chunks(detail, 50)), 3):
         for g in rows:
             uid = str(g["id"])
             m = meta.get(uid) or {"fs": stamp, "names": [], "icons": [], "ups": []}
             playing = int(g.get("playing") or 0)
             ccu[uid] = playing
+            fresh += 1
             name = g.get("name") or ""
             _push_hist(m.setdefault("names", []), name, stamp)
             up = g.get("updated") or ""
@@ -137,23 +149,15 @@ def collect():
                 "g1": g.get("genre_l1") or "", "g2": g.get("genre_l2") or "",
                 "v": g.get("visits") or 0, "f": g.get("favoritedCount") or 0,
                 "mp": g.get("maxPlayers"), "price": g.get("price"),
-                "desc": (g.get("description") or "")[:400], "ccu": playing,
+                "desc": (g.get("description") or "")[:400],
             })
-            if playing > 0:
-                m["ls"] = stamp
             meta[uid] = m
-    # fallback: if a batch failed, use Rolimons' player count so games don't look like they crashed to 0
-    by_place = {}
-    for p, c in place_ccu.items():
-        u = placemap.get(p)
-        if u:
-            by_place[str(u)] = c
-    filled = 0
-    for u in map(str, uids):
-        if u not in ccu and u in by_place and u in meta:
-            ccu[u] = by_place[u]
-            filled += 1
-    print(f"  polled {len(ccu)} games ({filled} via fallback), {sum(ccu.values()):,} players")
+    ccu = {u: c for u, c in ccu.items() if u in meta}
+    for u, c in ccu.items():
+        meta[u]["ccu"] = c
+        if c > 0:
+            meta[u]["ls"] = stamp
+    print(f"  players for {len(ccu)} games ({fresh} with fresh details), {sum(ccu.values()):,} players")
 
     # chart vote counts are free, use them
     for rows in charts.values():
@@ -163,26 +167,26 @@ def collect():
                 m["uv"], m["dv"] = g["uv"], g["dv"]
 
     # 5) votes every 3 hours (or when missing)
-    need_votes = [u for u in ccu if ccu[u] >= 10 and ("uv" not in meta[u] or (t.hour % 6 == 0 and ccu[u] >= 50))][:2500]
+    need_votes = [u for u in ccu if ccu[u] >= 10 and ("uv" not in meta[u] or int(u) % 6 == slot)][:2000]
 
     def fetch_votes(batch):
         d = get_json(VOTES.format(",".join(batch)), tries=3)
         return (d or {}).get("data", [])
 
-    for rows in _pool_map(fetch_votes, list(chunks(need_votes, 50)), 4):
+    for rows in _pool_map(fetch_votes, list(chunks(need_votes, 50)), 3):
         for v in rows:
             m = meta.get(str(v["id"]))
             if m:
                 m["uv"], m["dv"] = v.get("upVotes", 0), v.get("downVotes", 0)
 
     # 6) icons once a day (or when missing) -> also detects icon changes
-    need_icons = [u for u in ccu if ccu[u] >= 10 and (t.hour == 4 or not meta[u].get("icon"))][:2500]
+    need_icons = [u for u in ccu if ccu[u] >= 10 and (not meta[u].get("icon") or (int(u) % 24 == t.hour))][:2000]
 
     def fetch_icons(batch):
         d = get_json(ICONS.format(",".join(batch)), tries=3)
         return (d or {}).get("data", [])
 
-    for rows in _pool_map(fetch_icons, list(chunks(need_icons, 50)), 4):
+    for rows in _pool_map(fetch_icons, list(chunks(need_icons, 50)), 3):
         for ic in rows:
             m = meta.get(str(ic.get("targetId")))
             url = ic.get("imageUrl")

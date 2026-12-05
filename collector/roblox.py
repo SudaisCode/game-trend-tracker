@@ -8,6 +8,7 @@ Sources (all public, no login):
 """
 import concurrent.futures as cf
 import datetime as dt
+import os
 
 from common import (RATE_LIMITED, chunks, day_key, get_json, hour_key, list_files, load_json, now,
                     path, prune, q, read_csv_gz, save_json, write_csv_gz)
@@ -20,7 +21,8 @@ VOTES = "https://games.roblox.com/v1/games/votes?universeIds={}"
 ICONS = "https://thumbnails.roblox.com/v1/games/icons?universeIds={}&size=150x150&format=Webp&isCircular=false"
 
 RESOLVE_MIN_CCU = 5        # only map places that have at least this many players
-RESOLVE_CAP = 4000         # max new place->universe lookups per run
+RESOLVE_CAP = 800          # max new place->universe lookups per run (Roblox rate-limits this)
+SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_placemap.json")
 HOURLY_KEEP_DAYS = 8
 CHART_KEEP_DAYS = 120
 HIST_CAP = 20
@@ -66,7 +68,7 @@ def collect():
     t = now()
     stamp = t.strftime("%Y-%m-%d %H:%M")
     meta = load_json(path("roblox", "meta.json"), {})
-    placemap = load_json(path("roblox", "placemap.json"), {})
+    placemap = {**load_json(SEED, {}), **load_json(path("roblox", "placemap.json"), {})}
 
     # 1) discovery via Rolimons
     rl = get_json(ROLIMONS, timeout=60) or {}
@@ -93,12 +95,12 @@ def collect():
     start_429 = RATE_LIMITED["count"]
 
     def resolve(pid):
-        if RATE_LIMITED["count"] - start_429 > 15:   # Roblox says slow down: finish next run
+        if RATE_LIMITED["count"] - start_429 > 10:   # Roblox says slow down: finish next run
             return pid, None
         d = get_json(UNIVERSE.format(pid), tries=2, timeout=15, backoff=3)
         return pid, (d or {}).get("universeId")
 
-    for pid, uid in _pool_map(resolve, unknown, 6):
+    for pid, uid in _pool_map(resolve, unknown, 4):
         if uid:
             placemap[pid] = uid
     print(f"  place lookups: {len(unknown)} tried, map size {len(placemap)}")
@@ -115,7 +117,7 @@ def collect():
         return (d or {}).get("data", [])
 
     ccu = {}
-    for rows in _pool_map(fetch_games, list(chunks(uids, 50)), 8):
+    for rows in _pool_map(fetch_games, list(chunks(uids, 50)), 4):
         for g in rows:
             uid = str(g["id"])
             m = meta.get(uid) or {"fs": stamp, "names": [], "icons": [], "ups": []}
@@ -140,7 +142,18 @@ def collect():
             if playing > 0:
                 m["ls"] = stamp
             meta[uid] = m
-    print(f"  polled {len(ccu)} games, {sum(ccu.values()):,} players")
+    # fallback: if a batch failed, use Rolimons' player count so games don't look like they crashed to 0
+    by_place = {}
+    for p, c in place_ccu.items():
+        u = placemap.get(p)
+        if u:
+            by_place[str(u)] = c
+    filled = 0
+    for u in map(str, uids):
+        if u not in ccu and u in by_place and u in meta:
+            ccu[u] = by_place[u]
+            filled += 1
+    print(f"  polled {len(ccu)} games ({filled} via fallback), {sum(ccu.values()):,} players")
 
     # chart vote counts are free, use them
     for rows in charts.values():
@@ -150,26 +163,26 @@ def collect():
                 m["uv"], m["dv"] = g["uv"], g["dv"]
 
     # 5) votes every 3 hours (or when missing)
-    need_votes = [u for u in ccu if ccu[u] >= 10 and (t.hour % 3 == 0 or "uv" not in meta[u])]
+    need_votes = [u for u in ccu if ccu[u] >= 10 and ("uv" not in meta[u] or (t.hour % 6 == 0 and ccu[u] >= 50))][:2500]
 
     def fetch_votes(batch):
         d = get_json(VOTES.format(",".join(batch)), tries=3)
         return (d or {}).get("data", [])
 
-    for rows in _pool_map(fetch_votes, list(chunks(need_votes, 50)), 8):
+    for rows in _pool_map(fetch_votes, list(chunks(need_votes, 50)), 4):
         for v in rows:
             m = meta.get(str(v["id"]))
             if m:
                 m["uv"], m["dv"] = v.get("upVotes", 0), v.get("downVotes", 0)
 
     # 6) icons once a day (or when missing) -> also detects icon changes
-    need_icons = [u for u in ccu if ccu[u] >= 10 and (t.hour == 4 or not meta[u].get("icon"))]
+    need_icons = [u for u in ccu if ccu[u] >= 10 and (t.hour == 4 or not meta[u].get("icon"))][:2500]
 
     def fetch_icons(batch):
         d = get_json(ICONS.format(",".join(batch)), tries=3)
         return (d or {}).get("data", [])
 
-    for rows in _pool_map(fetch_icons, list(chunks(need_icons, 50)), 8):
+    for rows in _pool_map(fetch_icons, list(chunks(need_icons, 50)), 4):
         for ic in rows:
             m = meta.get(str(ic.get("targetId")))
             url = ic.get("imageUrl")
